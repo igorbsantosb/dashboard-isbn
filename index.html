@@ -3,13 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resumo por ISBN – Google Sheets</title>
-
-<script src="https://www.gstatic.com/charts/loader.js"></script>
+<title>Resumo por ISBN</title>
 
 <style>
 :root{
-  --bg:#f3f4f6; --card:#fff; --text:#111827; --muted:#6b7280;
+  --bg:#f3f4f6; --card:#ffffff; --text:#111827; --muted:#6b7280;
   --head:#111827; --line:#e5e7eb;
   --pos:#047857; --neg:#b91c1c; --negBg:#fee2e2;
 }
@@ -22,11 +20,18 @@ body{
 }
 h1{font-size:20px;margin:4px 0}
 .sub{font-size:13px;color:var(--muted);margin-bottom:12px}
+
+.controls{
+  display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px
+}
+select,input{
+  padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;font-size:13px
+}
+
 .grid{
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
-  gap:12px;
-  margin:12px 0;
+  gap:12px;margin-bottom:14px
 }
 .card{
   background:var(--card);
@@ -37,29 +42,29 @@ h1{font-size:20px;margin:4px 0}
 .card .k{font-size:11px;color:var(--muted);text-transform:uppercase}
 .card .v{font-size:22px;font-weight:800;margin-top:6px}
 .card.neg{border-left:6px solid var(--neg)}
-.controls{
-  display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 14px
-}
-select,input,button{
-  padding:10px 12px;border-radius:10px;border:1px solid #d1d5db;font-size:13px;background:#fff
-}
-button{cursor:pointer}
+
 .section{
   background:var(--card);
   border-radius:14px;
   padding:14px;
   box-shadow:0 8px 18px rgba(0,0,0,.08);
-  margin-bottom:12px;
+  margin-bottom:14px;
   overflow:auto;
 }
+
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{background:var(--head);color:#fff;font-size:11px;text-transform:uppercase}
 .num{text-align:right}
 .mneg{background:var(--negBg);color:var(--neg);font-weight:900}
 .mpos{color:var(--pos);font-weight:700}
-.rankGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
-.err{background:var(--negBg);color:var(--neg);padding:10px 12px;border-radius:12px;font-weight:800}
+
+.rankGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:12px
+}
+
 @media (max-width:640px){
   h1{font-size:18px}
   .card .v{font-size:20px}
@@ -69,16 +74,15 @@ th{background:var(--head);color:#fff;font-size:11px;text-transform:uppercase}
 <body>
 
 <h1>Resumo por ISBN</h1>
-<div class="sub">Agrupado por ISBN • Vendas somadas • Ganho e Margem vindos direto da planilha</div>
-
-<div id="error" class="err" style="display:none"></div>
+<div class="sub">
+  Agrupado por ISBN • Vendas somadas • Ganho e Margem vindos direto da planilha
+</div>
 
 <div class="controls">
-  <label>Editora</label>
+  <label>Editora:</label>
   <select id="editora"></select>
 
-  <input id="search" placeholder="ISBN ou Título">
-  <button onclick="loadData()">Atualizar</button>
+  <input id="search" placeholder="Buscar ISBN ou Título">
 </div>
 
 <div class="grid">
@@ -89,13 +93,17 @@ th{background:var(--head);color:#fff;font-size:11px;text-transform:uppercase}
 </div>
 
 <div class="section">
-<h2>Resumo por ISBN</h2>
+<h2>Resumo por ISBN (ordenado por vendas)</h2>
 <table>
 <thead>
 <tr>
-  <th>ISBN</th><th>Título</th><th>Editora</th>
-  <th class="num">Vendas</th><th class="num">Estoque</th>
-  <th class="num">Ganho</th><th class="num">Margem</th>
+  <th>ISBN</th>
+  <th>Título</th>
+  <th>Editora</th>
+  <th class="num">Vendas</th>
+  <th class="num">Estoque</th>
+  <th class="num">Ganho</th>
+  <th class="num">Margem</th>
 </tr>
 </thead>
 <tbody id="tbody"></tbody>
@@ -118,130 +126,95 @@ th{background:var(--head);color:#fff;font-size:11px;text-transform:uppercase}
 </div>
 
 <script>
-google.charts.load('current', {'packages':['table']});
-google.charts.setOnLoadCallback(loadData);
-
-const SHEET_URL =
-"https://docs.google.com/spreadsheets/d/e/2PACX-1vSZL1RVFssWEhpxV4lixASzF86KeqIxbvHY1dJMnhqSK5JF4VhFN5n0b_HLoxDtVpab5BVd7JDQsGVD/pubhtml?gid=1496214951&single=true";
+// ===== URL DO SEU APPS SCRIPT (JÁ CONFIGURADA) =====
+const API_URL =
+"https://script.google.com/macros/s/AKfycbz44avw9YIxZs9WJT97nJxtzPuy-e5IdfWr3H9hl6W3mc7_m_h-Lw0Ihv7W1SMaMgQclQ/exec";
 
 let data = [];
 
-function showError(msg){
-  const e=document.getElementById("error");
-  e.style.display="block";
-  e.textContent=msg;
-}
+const money = v =>
+  (v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 
-function hideError(){
-  const e=document.getElementById("error");
-  e.style.display="none";
-}
-
-function num(v){
-  return parseFloat(String(v||"").replace(/\./g,"").replace(",", "."))||0;
-}
-function money(v){
-  return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
-}
-
-function loadData(){
-  hideError();
-
-  const query = new google.visualization.Query(SHEET_URL);
-  query.send(function(resp){
-    if (resp.isError()){
-      showError("Erro ao ler a planilha: " + resp.getMessage());
-      return;
-    }
-
-    const dt = resp.getDataTable();
-    const cols = [];
-    for(let i=0;i<dt.getNumberOfColumns();i++){
-      cols.push(dt.getColumnLabel(i).toUpperCase());
-    }
-
-    const idx = name => cols.findIndex(c => c.includes(name));
-
-    const iISBN = idx("ISBN");
-    const iTIT = idx("TIT");
-    const iEDIT = idx("EDIT");
-    const iVENDA = idx("VEN");
-    const iEST = idx("EST");
-    const iGAN = idx("GAN");
-    const iMAR = idx("MAR");
-
-    if([iISBN,iVENDA,iGAN,iMAR].some(i=>i===-1)){
-      showError("Colunas obrigatórias não encontradas. Verifique cabeçalhos.");
-      return;
-    }
-
-    const map = {};
-    for(let r=0;r<dt.getNumberOfRows();r++){
-      const isbn = dt.getValue(r,iISBN);
-      if(!isbn) continue;
-
-      if(!map[isbn]){
-        map[isbn]={
-          isbn:isbn,
-          titulo:iTIT>=0?dt.getValue(r,iTIT):"",
-          editora:iEDIT>=0?dt.getValue(r,iEDIT):"",
-          vendas:0,
-          estoque:iEST>=0?num(dt.getValue(r,iEST)):0,
-          ganho:num(dt.getValue(r,iGAN)),
-          margem:num(dt.getValue(r,iMAR))
-        };
-      }
-      map[isbn].vendas += num(dt.getValue(r,iVENDA));
-    }
-
-    data = Object.values(map).sort((a,b)=>b.vendas-a.vendas);
-    buildFilter();
-    render();
-  });
+function load(){
+  fetch(API_URL)
+    .then(r => r.json())
+    .then(json => {
+      data = json.sort((a,b)=>b.vendas-a.vendas);
+      buildFilter();
+      render();
+    })
+    .catch(err => {
+      console.error(err);
+      alert("Erro ao carregar dados do Apps Script");
+    });
 }
 
 function buildFilter(){
-  const sel=document.getElementById("editora");
-  const eds=[...new Set(data.map(d=>d.editora).filter(Boolean))].sort();
-  sel.innerHTML="<option value=''>Todas</option>"+eds.map(e=>`<option>${e}</option>`).join("");
-  sel.onchange=render;
-  document.getElementById("search").oninput=render;
+  const sel = document.getElementById("editora");
+  const eds = [...new Set(data.map(d=>d.editora).filter(Boolean))].sort();
+  sel.innerHTML =
+    "<option value=''>Todas</option>" +
+    eds.map(e=>`<option>${e}</option>`).join("");
+  sel.onchange = render;
+  document.getElementById("search").oninput = render;
 }
 
 function render(){
-  let d=data.slice();
-  const ed=document.getElementById("editora").value;
-  const q=document.getElementById("search").value.toUpperCase();
+  let d = data.slice();
+  const ed = document.getElementById("editora").value;
+  const q = document.getElementById("search").value.toUpperCase();
 
-  if(ed) d=d.filter(x=>x.editora===ed);
-  if(q) d=d.filter(x=>String(x.isbn).includes(q)||String(x.titulo).toUpperCase().includes(q));
+  if(ed) d = d.filter(x=>x.editora===ed);
+  if(q) d = d.filter(x =>
+    String(x.isbn).includes(q) ||
+    String(x.titulo).toUpperCase().includes(q)
+  );
 
-  document.getElementById("kIsbn").textContent=d.length;
-  document.getElementById("kVendas").textContent=d.reduce((s,x)=>s+x.vendas,0);
-  document.getElementById("kGanho").textContent=money(d.reduce((s,x)=>s+x.ganho,0));
-  document.getElementById("kNeg").textContent=d.filter(x=>x.margem<0).length;
+  document.getElementById("kIsbn").textContent = d.length;
+  document.getElementById("kVendas").textContent =
+    d.reduce((s,x)=>s+x.vendas,0);
+  document.getElementById("kGanho").textContent =
+    money(d.reduce((s,x)=>s+x.ganho,0));
+  document.getElementById("kNeg").textContent =
+    d.filter(x=>x.margem<0).length;
 
-  const row=x=>`
-  <tr>
-    <td>${x.isbn}</td><td>${x.titulo}</td><td>${x.editora}</td>
-    <td class="num">${x.vendas}</td><td class="num">${x.estoque}</td>
-    <td class="num">${money(x.ganho)}</td>
-    <td class="num ${x.margem<0?'mneg':'mpos'}">${(x.margem*100).toFixed(2)}%</td>
-  </tr>`;
+  const row = x => `
+    <tr>
+      <td>${x.isbn}</td>
+      <td>${x.titulo}</td>
+      <td>${x.editora}</td>
+      <td class="num">${x.vendas}</td>
+      <td class="num">${x.estoque}</td>
+      <td class="num">${money(x.ganho)}</td>
+      <td class="num ${x.margem<0?'mneg':'mpos'}">
+        ${(x.margem*100).toFixed(2)}%
+      </td>
+    </tr>`;
 
-  document.getElementById("tbody").innerHTML=d.map(row).join("");
+  document.getElementById("tbody").innerHTML =
+    d.map(row).join("");
 
-  document.getElementById("topNeg").innerHTML=d.filter(x=>x.margem<0)
-    .sort((a,b)=>a.margem-b.margem).slice(0,10)
-    .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${(x.margem*100).toFixed(2)}%</td></tr>`).join("");
+  document.getElementById("topNeg").innerHTML =
+    d.filter(x=>x.margem<0)
+     .sort((a,b)=>a.margem-b.margem)
+     .slice(0,10)
+     .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${(x.margem*100).toFixed(2)}%</td></tr>`)
+     .join("");
 
-  document.getElementById("topPos").innerHTML=d.filter(x=>x.margem>=0)
-    .sort((a,b)=>b.margem-a.margem).slice(0,10)
-    .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${(x.margem*100).toFixed(2)}%</td></tr>`).join("");
+  document.getElementById("topPos").innerHTML =
+    d.filter(x=>x.margem>=0)
+     .sort((a,b)=>b.margem-a.margem)
+     .slice(0,10)
+     .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${(x.margem*100).toFixed(2)}%</td></tr>`)
+     .join("");
 
-  document.getElementById("topVend").innerHTML=d.slice(0,10)
-    .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${x.vendas}</td></tr>`).join("");
+  document.getElementById("topVend").innerHTML =
+    d.slice(0,10)
+     .map(x=>`<tr><td>${x.isbn}</td><td>${x.titulo}</td><td class="num">${x.vendas}</td></tr>`)
+     .join("");
 }
+
+load();
 </script>
 
 </body>
